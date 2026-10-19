@@ -61,6 +61,14 @@ ASKED_MIN_LEAD = timedelta(0)
 # cap is raised rather than lifted
 ASKED_MAX_MATCHES = 10
 
+# the slash commands that need nothing from a guild travel with whoever
+# installs her on their own account: DMs, group DMs and servers she is not
+# a member of. The listener and the context menu stay guild-only, she can
+# read nothing in a channel she is not a member of. Guild-scoped command
+# registrations cannot carry the user-install flag, so these only reach
+# a DM through the global sync
+PERSONAL = ("time", "timecode", "tz")
+
 
 def is_nudge(content: str, mentioned: bool) -> bool:
     """Whether a message is someone calling her name and no more.
@@ -329,6 +337,8 @@ class Timestamps(commands.Cog):
 
     # named around the time module this cog already imports, the slash
     # command is still /time
+    @app_commands.allowed_installs(guilds=True, users=True)
+    @app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
     @app_commands.command(
         name="time", description="Convert a time for everyone, right now"
     )
@@ -342,6 +352,8 @@ class Timestamps(commands.Cog):
             _render(matches), allowed_mentions=discord.AllowedMentions.none()
         )
 
+    @app_commands.allowed_installs(guilds=True, users=True)
+    @app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
     @app_commands.command(
         name="timecode",
         description="Get the timestamp markup for a time, to paste yourself",
@@ -415,6 +427,8 @@ class Timestamps(commands.Cog):
             return None
         return matches
 
+    @app_commands.allowed_installs(guilds=True, users=True)
+    @app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
     @app_commands.command(
         description="Set your timezone so time phrases convert correctly"
     )

@@ -10,6 +10,7 @@ from scarlet.cogs.timestamps import (
     ASKED_MIN_LEAD,
     CONVERT_MENU,
     DEFAULT_STYLES,
+    PERSONAL,
     TIMESTAMP_STYLES,
     Timestamps,
     _render,
@@ -157,6 +158,34 @@ def test_codes_say_when_a_zone_was_borrowed():
     assert '"7pm" in CET shows as' in text, (
         f"borrowed zone should be named in the preview: {text!r}"
     )
+
+
+@pytest.mark.parametrize("name", PERSONAL)
+def test_personal_commands_install_on_a_user_and_run_anywhere(name):
+    # these three need nothing from a guild, so they travel with whoever
+    # installs her on their account. Discord drops a command silently
+    # from DMs if either flag is missing, so both are pinned here
+    cog = make_cog()
+    command = next(c for c in cog.get_app_commands() if c.name == name)
+    assert command.allowed_installs.user, f"/{name} is not user-installable"
+    assert command.allowed_installs.guild, f"/{name} lost its guild install"
+    assert command.allowed_contexts.dm_channel, f"/{name} cannot run in a DM"
+    assert command.allowed_contexts.private_channel, (
+        f"/{name} cannot run in a group DM or a server she is not in"
+    )
+    assert command.allowed_contexts.guild, f"/{name} cannot run in a guild"
+
+
+def test_personal_commands_are_the_only_ones_that_leave_the_guild():
+    # anything else in the cog reads the channel or the guild, and would
+    # break or leak if it quietly picked up the user-install flag
+    cog = make_cog()
+    loose = {
+        c.name
+        for c in cog.get_app_commands()
+        if c.allowed_installs is not None and c.allowed_installs.user
+    }
+    assert loose == set(PERSONAL), f"user-installable set drifted: {loose}"
 
 
 def test_every_discord_style_is_offered():

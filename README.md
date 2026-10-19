@@ -59,6 +59,16 @@ The nudge and the context menu need the Read Message History
 permission in the channel. Without it she says so rather than
 staying silent.
 
+`/time`, `/timecode` and `/tz` also work outside any server she is
+in. Install her on your own account (Add App > Add to My Apps on her
+profile, with User Install enabled under Installation in the developer
+portal) and the three appear in your DMs, group DMs and any server you
+are in, with the reply posted through you. Only those three travel:
+the listener, the nudge and the context menu need her in the channel.
+The user-install flag lives in the global command registry alone, so
+after a change to these commands they reach a DM only once the global
+sync has gone through, not through the `GUILD_ID` dev sync.
+
 ## Reaction roles
 
 Despite the name everyone uses for them, these are buttons rather than
