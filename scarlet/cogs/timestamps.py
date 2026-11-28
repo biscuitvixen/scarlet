@@ -106,24 +106,24 @@ TIMESTAMP_STYLES = {
     "R": "relative, 2 months ago",
 }
 
-# what /timecode hands over when no style is asked for: the same pair the
-# listener posts, an absolute time and a countdown to it
-DEFAULT_STYLES = ("F", "R")
 
-
-def _render_codes(matches: list[TimeMatch], styles: tuple[str, ...]) -> str:
+def _render_codes(matches: list[TimeMatch], styles: tuple[str, ...] | None) -> str:
     """The raw markup in a code block, then what each line renders as.
 
-    Inside a fenced block Discord shows <t:...> literally and, on desktop,
-    offers a copy button for the whole block, which is the point. The
-    preview outside it renders normally so the code can be checked before
-    it is pasted anywhere.
+    styles is what the asker chose; None means each match renders in the
+    style of its own shape, so the markup shows what was typed and no
+    more: "8pm" gives a short time, "friday at 7pm" the long date and
+    time. Inside a fenced block Discord shows <t:...> literally and, on
+    desktop, offers a copy button for the whole block, which is the
+    point. The preview outside it renders normally so the code can be
+    checked before it is pasted anywhere.
     """
     codes = []
     previews = []
     for m in matches:
         unix = int(m.when.timestamp())
-        markup = " ".join(f"<t:{unix}:{s}>" for s in styles)
+        chosen = styles or (m.shape.value,)
+        markup = " ".join(f"<t:{unix}:{s}>" for s in chosen)
         codes.append(markup)
         said = f" in {m.zone}" if m.zone else ""
         previews.append(f'"{m.phrase}"{said} shows as {markup}')
@@ -360,7 +360,7 @@ class Timestamps(commands.Cog):
     )
     @app_commands.describe(
         when="A time, e.g. 21:00, 8pm friday, or 22:00 CET",
-        style="Which style to render; default is the date and a countdown",
+        style="Which style to render; by default it matches how you wrote it",
     )
     @app_commands.choices(
         style=[
@@ -378,7 +378,7 @@ class Timestamps(commands.Cog):
         matches = await self._resolve_asked(interaction, when)
         if matches is None:
             return
-        styles = (style.value,) if style else DEFAULT_STYLES
+        styles = (style.value,) if style else None
         # only the asker sees it, the markup is theirs to paste
         await interaction.response.send_message(
             _render_codes(matches, styles),
@@ -410,18 +410,21 @@ class Timestamps(commands.Cog):
         else:
             zone = stated.tz
 
+        # a direct request may name a day with no time on it, "friday" or
+        # "20 april", which open chat never converts
         matches = extract_times(
             when,
             zone,
             min_lead=ASKED_MIN_LEAD,
             max_matches=ASKED_MAX_MATCHES,
+            dates_alone=True,
         )
         if not matches:
             log.info("could not place %r for %s", when, interaction.user.id)
             # quietly, so a typo doesn't land in the channel
             await interaction.response.send_message(
                 f"I couldn't find a time in '{when}'. Something like 21:00, "
-                "8pm friday or 22:00 CET works.",
+                "8pm friday, 20 april or 22:00 CET works.",
                 ephemeral=True,
             )
             return None

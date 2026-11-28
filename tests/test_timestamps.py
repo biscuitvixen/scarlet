@@ -9,7 +9,6 @@ import pytest
 from scarlet.cogs.timestamps import (
     ASKED_MIN_LEAD,
     CONVERT_MENU,
-    DEFAULT_STYLES,
     PERSONAL,
     TIMESTAMP_STYLES,
     Timestamps,
@@ -17,7 +16,7 @@ from scarlet.cogs.timestamps import (
     _render_codes,
     is_nudge,
 )
-from scarlet.timeparse import TimeMatch
+from scarlet.timeparse import Shape, TimeMatch
 
 LONDON = ZoneInfo("Europe/London")
 WHEN = datetime(2026, 7, 1, 19, 0, tzinfo=LONDON)
@@ -128,14 +127,39 @@ def test_asked_min_lead_is_off():
     assert ASKED_MIN_LEAD.total_seconds() == 0
 
 
-def test_codes_default_to_the_listener_pair():
-    text = _render_codes([TimeMatch("7pm", WHEN)], DEFAULT_STYLES)
-    assert text.startswith(f"```\n<t:{UNIX}:F> <t:{UNIX}:R>\n```\n"), (
-        f"code block should carry F and R for the match, got: {text!r}"
+# with no style chosen the markup shows what was typed and no more, so
+# the letter comes from the shape the parser read each phrase in
+@pytest.mark.parametrize("shape", list(Shape))
+def test_codes_default_to_the_shape_of_each_match(shape):
+    text = _render_codes([TimeMatch("7pm", WHEN, shape=shape)], None)
+    assert text.startswith(f"```\n<t:{UNIX}:{shape.value}>\n```\n"), (
+        f"code block should carry style {shape.value} alone, got: {text!r}"
     )
-    assert f'"7pm" shows as <t:{UNIX}:F> <t:{UNIX}:R>' in text, (
+    assert f'"7pm" shows as <t:{UNIX}:{shape.value}>' in text, (
         f"preview line missing or wrong, got: {text!r}"
     )
+
+
+def test_codes_pick_a_style_per_match_not_per_reply():
+    # two phrases of different shape in one request each keep their own
+    date = TimeMatch("friday at 7pm", WHEN, shape=Shape.LONG_DATE_TIME)
+    text = _render_codes([TimeMatch("7pm", WHEN), date], None)
+    block = text.split("```")[1].strip().splitlines()
+    assert block == [f"<t:{UNIX}:t>", f"<t:{UNIX}:F>"], (
+        f"each line should follow its own match's shape, got {block!r}"
+    )
+
+
+def test_a_bare_date_converts_when_asked_through_a_command():
+    # /time and /timecode are direct requests, so "friday" alone is a
+    # date to convert rather than small talk to leave be
+    cog = make_cog("Europe/London")
+    interaction = make_interaction()
+    matches = run(cog._resolve_asked(interaction, "friday"))
+    assert matches and matches[0].shape is Shape.LONG_DATE, (
+        f"a bare weekday should resolve as a long date, got {matches!r}"
+    )
+    interaction.response.send_message.assert_not_called()
 
 
 def test_codes_honour_a_single_chosen_style():
