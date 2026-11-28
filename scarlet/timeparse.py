@@ -2,16 +2,25 @@
 
 Deterministic only. A cheap regex gate decides whether a message contains
 an explicit time of day at all, then dateparser resolves the phrases in
-the author's timezone. Bare dates ("friday") are ignored on purpose: a
+the author's timezone. Bare dates ("friday") are ignored by default: a
 timestamp without an hour does not help anyone coordinate, and requiring
 a clock time kills most false positives (prices, scores, "may", "sat").
+A caller acting on a direct request can ask for them, since someone who
+typed "20 april" into a command wants that date and nothing else.
+
+Each match also records the shape it was written in, as the Discord
+timestamp style that shows the same information and no more: a bare
+clock reading is a short time, a weekday with a time is the long date
+and time, and so on. The author's wording is the only thing that decides
+it, the resolved datetime plays no part.
 """
 
 from __future__ import annotations
 
 import logging
 import re
-from datetime import datetime, timedelta, timezone, tzinfo
+from datetime import datetime, time, timedelta, timezone, tzinfo
+from enum import StrEnum
 from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
@@ -25,6 +34,21 @@ from dateparser.search import search_dates
 log = logging.getLogger(__name__)
 
 
+class Shape(StrEnum):
+    """How a phrase was written, named by the Discord timestamp style that
+    renders the same parts of it. The value is the style letter itself,
+    https://discord.com/developers/docs/reference#message-formatting-timestamp-styles
+    """
+
+    RELATIVE = "R"  # in 45 minutes
+    TIME = "t"  # 8pm, 21:00
+    LONG_TIME = "T"  # 21:00:30
+    DATE = "d"  # 20/04
+    LONG_DATE = "D"  # 20 april, friday
+    DATE_TIME = "f"  # 20 april at 9pm
+    LONG_DATE_TIME = "F"  # friday at 7pm
+
+
 class TimeMatch(NamedTuple):
     phrase: str
     when: datetime  # timezone aware
@@ -32,6 +56,7 @@ class TimeMatch(NamedTuple):
     # Callers should say it out loud: a bare "21:00" read in someone else's
     # stated CET is a guess, and a guess should be visible
     zone: str | None = None
+    shape: Shape = Shape.TIME
 
 
 class StatedZone(NamedTuple):
@@ -44,8 +69,10 @@ TIME_OF_DAY = re.compile(
       # 1 to 12 only: am and pm name a clock face that has no 13 or 0, and
       # this doubles as the listener's gate, so matching "20pm" costs
       # someone a prompt to set a timezone for a phrase that was not a time
-      \b(?:1[0-2]|0?[1-9])(?::[0-5]\d)?\s*(?:am|pm)\b   # 7pm, 7:30 pm
-    | \b(?:[01]?\d|2[0-3]):[0-5]\d\b              # 19:30
+      # seconds are optional on both clock forms, as "21:00:30" is the one
+      # way to ask for the long time style
+      \b(?:1[0-2]|0?[1-9])(?::[0-5]\d(?::[0-5]\d)?)?\s*(?:am|pm)\b   # 7pm, 7:30 pm
+    | \b(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?\b              # 19:30
     | \bat\s+(?:[01]\d|2[0-3])[0-5]\d\b           # at 1900
     | \b(?:[01]\d|2[0-3])[0-5]\d\s*(?:hrs?|hours)\b   # 1900hrs
     | \b(?:noon|midday|midnight)\b
@@ -53,6 +80,29 @@ TIME_OF_DAY = re.compile(
     """,
     re.IGNORECASE | re.VERBOSE,
 )
+
+# a clock reading with seconds on it, the one wording that asks for the
+# long time style
+WITH_SECONDS = re.compile(r"\b\d{1,2}:[0-5]\d:[0-5]\d(?!\d)")
+
+# The ways a phrase names a day without a clock reading, kept only when a
+# caller asks for bare dates. Each is a word dateparser reads as a date and
+# people actually type; a bare number is not here, "20" is just a number.
+# The short weekday forms are in because "sat 8pm" is how people write it,
+# at the cost of "I sat down" being read as saturday when dates are asked
+# for, which only ever happens inside a command
+WEEKDAY = re.compile(
+    r"\b(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)(?:day|nesday|rsday|urday)?\b",
+    re.IGNORECASE,
+)
+MONTH_WORD = re.compile(
+    r"\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b",
+    re.IGNORECASE,
+)
+DAY_WORD = re.compile(r"\b(?:today|tonight|tomorrow)\b", re.IGNORECASE)
+# 20/04, 20/4/2027, 20-04-27. Read day first, see DATE_ORDER below. The
+# dotted form is left out, dateparser's search does not locate it
+NUMERIC_DATE = re.compile(r"\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b")
 
 # A time the author has marked for conversion by putting "!" directly in
 # front of it: "!8pm", "!21:30", "!noon". The same forms as TIME_OF_DAY,
@@ -164,9 +214,28 @@ def _brief(pairs) -> str:
     times in a terminal, which is no use when you are scanning for the one
     line that explains the silence.
     """
-    return (
-        ", ".join(f"{p!r} -> {w:%Y-%m-%d %H:%M %Z}" for p, w in pairs) or "nothing"
-    )
+    return ", ".join(f"{p!r} -> {w:%Y-%m-%d %H:%M %Z}" for p, w in pairs) or "nothing"
+
+
+def _names_a_date(phrase: str) -> bool:
+    """Whether a phrase with no clock reading in it still names a day."""
+    return any(p.search(phrase) for p in (WEEKDAY, MONTH_WORD, DAY_WORD, NUMERIC_DATE))
+
+
+def _shape(phrase: str, timed: bool, dated: bool) -> Shape:
+    """The style that shows what the author wrote and nothing more.
+
+    timed says the phrase has a clock reading, dated that it carries a
+    date beyond that. Long forms are chosen by the one thing they add:
+    seconds for the long time, a weekday for the long date and time, and
+    a worded rather than numeric date for the long date.
+    """
+    if not timed:
+        worded = WEEKDAY.search(phrase) or MONTH_WORD.search(phrase)
+        return Shape.LONG_DATE if worded or DAY_WORD.search(phrase) else Shape.DATE
+    if dated:
+        return Shape.LONG_DATE_TIME if WEEKDAY.search(phrase) else Shape.DATE_TIME
+    return Shape.LONG_TIME if WITH_SECONDS.search(phrase) else Shape.TIME
 
 
 def _carries_a_date(phrase: str) -> bool:
@@ -180,9 +249,7 @@ def _carries_a_date(phrase: str) -> bool:
     if not residue.strip():
         return False
     return bool(
-        search_dates(
-            residue, languages=["en"], settings={"DEFAULT_LANGUAGES": ["en"]}
-        )
+        search_dates(residue, languages=["en"], settings={"DEFAULT_LANGUAGES": ["en"]})
     )
 
 
@@ -203,7 +270,7 @@ def _next_occurrence(when: datetime, now: datetime, tz: tzinfo) -> datetime:
     # change is the same reading on the clock, an hour off in real seconds
     local = now.replace(tzinfo=None)
     stamp = local.replace(
-        hour=when.hour, minute=when.minute, second=0, microsecond=0
+        hour=when.hour, minute=when.minute, second=when.second, microsecond=0
     )
     if stamp < local:
         stamp += timedelta(days=1)
@@ -271,6 +338,7 @@ def extract_times(
     *,
     min_lead: timedelta = MIN_LEAD,
     max_matches: int = MAX_MATCHES,
+    dates_alone: bool = False,
 ) -> list[TimeMatch]:
     """Return up to max_matches concrete times found in text.
 
@@ -285,11 +353,17 @@ def extract_times(
 
     now anchors relative phrases ("in 45 minutes") and future preference,
     mainly so tests can pin it. Defaults to the current time.
+
+    dates_alone keeps phrases that name a day but no clock reading
+    ("friday", "20 april"), placed at midnight in the author's zone. Off
+    by default because in open chat a bare weekday is a false positive
+    far more often than a plan; a command that was handed the phrase
+    should turn it on.
     """
     if "<t:" in text:
         log.debug("already has a timestamp, leaving it alone: %r", text)
         return []
-    if not TIME_OF_DAY.search(text):
+    if not TIME_OF_DAY.search(text) and not (dates_alone and _names_a_date(text)):
         log.debug("no time of day in %r", text)
         return []
     # a zone the author spelled out beats the one they registered, that is
@@ -371,7 +445,7 @@ def extract_times(
         unix = int(when.timestamp())
         if delta >= min_lead and unix not in seen and len(matches) < max_matches:
             seen.add(unix)
-            matches.append(TimeMatch(m.group(0), when))
+            matches.append(TimeMatch(m.group(0), when, shape=Shape.RELATIVE))
         else:
             log.debug("dropped relative %r, %s away", m.group(0), delta)
         # blank the span so dateparser doesn't parse it again
@@ -379,7 +453,7 @@ def extract_times(
 
     text = RELATIVE_IN.sub(relative, text)
 
-    if TIME_OF_DAY.search(text):
+    if TIME_OF_DAY.search(text) or dates_alone:
         # dateparser's future preference for bare times compares the parsed
         # time converted to UTC against RELATIVE_BASE, so the base must be
         # naive UTC (its own default), not wall-clock in the target zone
@@ -389,6 +463,8 @@ def extract_times(
             "RETURN_AS_TIMEZONE_AWARE": True,
             "TIMEZONE": str(tz),
             "RELATIVE_BASE": base,
+            # 20/04 is the twentieth of April, as everyone here writes it
+            "DATE_ORDER": "DMY",
             # search_dates runs full-text language detection first and
             # drops the message outright if it can't name a language.
             # A message that is only a time ("7pm", "21:00?") has no
@@ -429,15 +505,28 @@ def extract_times(
         start = text.find(phrase, cursor)
         if start >= 0:
             cursor = start + len(phrase)
-        # search_dates happily matches bare numbers and weekdays,
-        # only keep phrases that carry an actual time of day
-        if not TIME_OF_DAY.search(phrase):
+        # search_dates happily matches bare numbers and weekdays, so a
+        # phrase without a clock reading is kept only when bare dates were
+        # asked for and it names a day in words or digits
+        timed = bool(TIME_OF_DAY.search(phrase))
+        if not timed and not (dates_alone and _names_a_date(phrase)):
             log.debug("dropped %r, no time of day in it", phrase)
             continue
         when = when.astimezone(tz)
-        if not _carries_a_date(phrase):
+        dated = timed and _carries_a_date(phrase)
+        shape = _shape(phrase, timed, dated)
+        if not timed:
+            # dateparser puts "tomorrow" at the current wall time; a day
+            # with no time named starts at midnight
+            when = datetime.combine(when.date(), time(), tzinfo=tz)
+        elif not dated:
             when = _next_occurrence(when, now, tz)
-        if when - now < min_lead:
+        # a bare date is in the past only once the whole day is, midnight
+        # this morning is still "today"
+        if not timed and when.date() < now.date():
+            log.debug("dropped %r, %s has already passed", phrase, when.date())
+            continue
+        if timed and when - now < min_lead:
             log.debug(
                 "dropped %r, %s is only %s from now, under the %s lead",
                 phrase,
@@ -452,6 +541,6 @@ def extract_times(
             continue
         seen.add(unix)
         said, zone = restate(phrase, start)
-        matches.append(TimeMatch(said, when, zone))
+        matches.append(TimeMatch(said, when, zone, shape))
     log.debug("kept %s", _brief((m.phrase, m.when) for m in matches))
     return matches
