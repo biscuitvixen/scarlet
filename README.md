@@ -4,7 +4,7 @@ A friendly, growing utility bot for Discord. Right now she handles cross-timezon
 
 Features:
 
-- **Timestamp coordination**: turns a time someone wrote ("friday at 7pm") into Discord timestamp markup (`<t:unix:F>` and `<t:unix:R>`), so everyone sees it in their own zone. She only does it when asked, never on her own: @mention her in the message, put a `!` in front of the time (`!8pm`), right-click any message and pick Apps > Convert times, or just say "Scarlet?" and she converts the latest time-ish message. See [Asking for a timestamp](#asking-for-a-timestamp). Parsing is deterministic. Users register a timezone with `/tz` (autocompleted), or say the zone in the message itself ("22:00 CET"), which works whether or not the author has registered one. `/time <phrase>` converts a phrase of your own, and `/timecode <phrase>` hands back the raw markup privately, in a code block, for pasting into your own message; an optional style picks one of Discord's seven formats.
+- **Timestamp coordination**: turns a time someone wrote ("friday at 7pm") into Discord timestamp markup (`<t:unix:F>` and `<t:unix:R>`), so everyone sees it in their own zone. She only does it when asked, never on her own: @mention her in the message, put a `!` in front of the time (`!8pm`), right-click any message and pick Apps > Convert times, or just say "Scarlet?" and she converts the latest time-ish message. See [Asking for a timestamp](#asking-for-a-timestamp). Parsing is deterministic. Users register a timezone with `/tz` (autocompleted), or say the zone in the message itself ("22:00 CET"), which works whether or not the author has registered one. `/time <phrase>` converts a phrase of your own, and `/timecode <phrase>` hands back the raw markup privately, in a code block, for pasting into your own message. By default the markup shows what you typed and no more, so `8pm` gives a short time, `friday at 7pm` the long date and time and `20 april` a long date; an optional style overrides that with any of Discord's seven formats. These two commands also take a day with no time on it, which the chat listener never converts.
 - **Self-assignable roles**: buttons on a message that hand out roles when clicked, so members pick their own pronouns, game pings or colours without anyone with Manage Roles being awake. Panels are built with `/roles` and come in three flavours: pick as many as you like, pick exactly one, or click-to-opt-in with no take-backs. See [Reaction roles](#reaction-roles).
 - **Music**: plays audio in voice channels via Lavalink. `/play` takes a link or a search term; `/skip`, `/stop`, `/pause`, `/volume`, `/shuffle`, `/loop`, `/queue` and `/nowplaying` round it out. She manages a queue and leaves on her own once the channel empties or nothing has played for a while.
 
@@ -58,6 +58,16 @@ someone else's behalf.
 The nudge and the context menu need the Read Message History
 permission in the channel. Without it she says so rather than
 staying silent.
+
+`/time`, `/timecode` and `/tz` also work outside any server she is
+in. Install her on your own account (Add App > Add to My Apps on her
+profile, with User Install enabled under Installation in the developer
+portal) and the three appear in your DMs, group DMs and any server you
+are in, with the reply posted through you. Only those three travel:
+the listener, the nudge and the context menu need her in the channel.
+The user-install flag lives in the global command registry alone, so
+after a change to these commands they reach a DM only once the global
+sync has gone through, not through the `GUILD_ID` dev sync.
 
 ## Reaction roles
 

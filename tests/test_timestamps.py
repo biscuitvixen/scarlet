@@ -9,14 +9,14 @@ import pytest
 from scarlet.cogs.timestamps import (
     ASKED_MIN_LEAD,
     CONVERT_MENU,
-    DEFAULT_STYLES,
+    PERSONAL,
     TIMESTAMP_STYLES,
     Timestamps,
     _render,
     _render_codes,
     is_nudge,
 )
-from scarlet.timeparse import TimeMatch
+from scarlet.timeparse import Shape, TimeMatch
 
 LONDON = ZoneInfo("Europe/London")
 WHEN = datetime(2026, 7, 1, 19, 0, tzinfo=LONDON)
@@ -127,14 +127,39 @@ def test_asked_min_lead_is_off():
     assert ASKED_MIN_LEAD.total_seconds() == 0
 
 
-def test_codes_default_to_the_listener_pair():
-    text = _render_codes([TimeMatch("7pm", WHEN)], DEFAULT_STYLES)
-    assert text.startswith(f"```\n<t:{UNIX}:F> <t:{UNIX}:R>\n```\n"), (
-        f"code block should carry F and R for the match, got: {text!r}"
+# with no style chosen the markup shows what was typed and no more, so
+# the letter comes from the shape the parser read each phrase in
+@pytest.mark.parametrize("shape", list(Shape))
+def test_codes_default_to_the_shape_of_each_match(shape):
+    text = _render_codes([TimeMatch("7pm", WHEN, shape=shape)], None)
+    assert text.startswith(f"```\n<t:{UNIX}:{shape.value}>\n```\n"), (
+        f"code block should carry style {shape.value} alone, got: {text!r}"
     )
-    assert f'"7pm" shows as <t:{UNIX}:F> <t:{UNIX}:R>' in text, (
+    assert f'"7pm" shows as <t:{UNIX}:{shape.value}>' in text, (
         f"preview line missing or wrong, got: {text!r}"
     )
+
+
+def test_codes_pick_a_style_per_match_not_per_reply():
+    # two phrases of different shape in one request each keep their own
+    date = TimeMatch("friday at 7pm", WHEN, shape=Shape.LONG_DATE_TIME)
+    text = _render_codes([TimeMatch("7pm", WHEN), date], None)
+    block = text.split("```")[1].strip().splitlines()
+    assert block == [f"<t:{UNIX}:t>", f"<t:{UNIX}:F>"], (
+        f"each line should follow its own match's shape, got {block!r}"
+    )
+
+
+def test_a_bare_date_converts_when_asked_through_a_command():
+    # /time and /timecode are direct requests, so "friday" alone is a
+    # date to convert rather than small talk to leave be
+    cog = make_cog("Europe/London")
+    interaction = make_interaction()
+    matches = run(cog._resolve_asked(interaction, "friday"))
+    assert matches and matches[0].shape is Shape.LONG_DATE, (
+        f"a bare weekday should resolve as a long date, got {matches!r}"
+    )
+    interaction.response.send_message.assert_not_called()
 
 
 def test_codes_honour_a_single_chosen_style():
@@ -157,6 +182,34 @@ def test_codes_say_when_a_zone_was_borrowed():
     assert '"7pm" in CET shows as' in text, (
         f"borrowed zone should be named in the preview: {text!r}"
     )
+
+
+@pytest.mark.parametrize("name", PERSONAL)
+def test_personal_commands_install_on_a_user_and_run_anywhere(name):
+    # these three need nothing from a guild, so they travel with whoever
+    # installs her on their account. Discord drops a command silently
+    # from DMs if either flag is missing, so both are pinned here
+    cog = make_cog()
+    command = next(c for c in cog.get_app_commands() if c.name == name)
+    assert command.allowed_installs.user, f"/{name} is not user-installable"
+    assert command.allowed_installs.guild, f"/{name} lost its guild install"
+    assert command.allowed_contexts.dm_channel, f"/{name} cannot run in a DM"
+    assert command.allowed_contexts.private_channel, (
+        f"/{name} cannot run in a group DM or a server she is not in"
+    )
+    assert command.allowed_contexts.guild, f"/{name} cannot run in a guild"
+
+
+def test_personal_commands_are_the_only_ones_that_leave_the_guild():
+    # anything else in the cog reads the channel or the guild, and would
+    # break or leak if it quietly picked up the user-install flag
+    cog = make_cog()
+    loose = {
+        c.name
+        for c in cog.get_app_commands()
+        if c.allowed_installs is not None and c.allowed_installs.user
+    }
+    assert loose == set(PERSONAL), f"user-installable set drifted: {loose}"
 
 
 def test_every_discord_style_is_offered():
@@ -368,9 +421,11 @@ def test_a_marked_time_converts_without_a_mention():
     assert quote == '"at 8pm"', f"the quote should not carry the marker, got {quote!r}"
 
 
+# the listener reads the real clock, so the marked time names tomorrow
+# and is in the future at any hour
 def test_an_unmarked_time_beside_a_marked_one_is_left_alone():
     cog = make_cog(tz_name="Europe/London")
-    msg = make_message("we were up until 3am, !8pm tonight")
+    msg = make_message("we were up until 3am, !8pm tomorrow")
     run(cog.on_message(msg))
     assert reply_text(msg).count("<t:") == 2, "one phrase: absolute plus relative"
     assert "3am" not in reply_text(msg)

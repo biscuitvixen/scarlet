@@ -58,6 +58,9 @@ class Scarlet(commands.Bot):
 
         # Guild-scoped sync shows new slash commands immediately.
         # Global sync can take up to an hour, so use GUILD_ID during dev.
+        # Only the global registry carries the user-install flag, so the
+        # commands that work from a DM are reachable there only after a
+        # global sync; the guild copies are plain guild commands.
         try:
             if self.settings.guild_id:
                 guild = discord.Object(id=self.settings.guild_id)

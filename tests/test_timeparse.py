@@ -6,6 +6,7 @@ import pytest
 from scarlet.timeparse import (
     MARKED_TIME,
     TIME_OF_DAY,
+    Shape,
     explicit_zone,
     extract_times,
     marked_only,
@@ -21,6 +22,82 @@ NOW = datetime(2026, 7, 1, 14, 0, tzinfo=LONDON)
 
 def unix(*args, tz=LONDON):
     return int(datetime(*args, tzinfo=tz).timestamp())
+
+
+# Every shape a phrase can be written in, mapped to the one timestamp
+# style that renders exactly those parts. The bare dates need asking for
+@pytest.mark.parametrize(
+    "text, shape",
+    [
+        ("in 45 minutes", Shape.RELATIVE),
+        ("8pm", Shape.TIME),
+        ("21:00", Shape.TIME),
+        ("21:00:30", Shape.LONG_TIME),
+        ("9:15:00pm", Shape.LONG_TIME),
+        ("20/04", Shape.DATE),
+        ("20-04-2027", Shape.DATE),
+        ("20 april", Shape.LONG_DATE),
+        ("april 20th", Shape.LONG_DATE),
+        ("friday", Shape.LONG_DATE),
+        ("tomorrow", Shape.LONG_DATE),
+        ("20/04 21:00", Shape.DATE_TIME),
+        ("20 april at 9pm", Shape.DATE_TIME),
+        ("tomorrow at 8pm", Shape.DATE_TIME),
+        ("friday at 7pm", Shape.LONG_DATE_TIME),
+        ("sat 8pm", Shape.LONG_DATE_TIME),
+        ("tuesday 20 april 21:00", Shape.LONG_DATE_TIME),
+    ],
+)
+def test_the_shape_follows_how_the_time_was_written(text, shape):
+    (m,) = extract_times(text, LONDON, NOW, min_lead=timedelta(0), dates_alone=True)
+    assert m.shape is shape, f"{text!r} read as {m.shape.name}, not {shape.name}"
+
+
+def test_the_shape_letter_is_the_discord_style():
+    assert {s.value for s in Shape} == set("tTdDfFR"), (
+        "Shape drifted from Discord's seven timestamp styles"
+    )
+
+
+# the listener reads along in open chat, where "see you friday" is small
+# talk, so a bare date only counts when a command asks for it
+def test_a_bare_date_is_ignored_unless_asked_for():
+    assert extract_times("see you friday", LONDON, NOW) == [], (
+        "a weekday with no time must not convert in chat"
+    )
+    (m,) = extract_times("see you friday", LONDON, NOW, dates_alone=True)
+    assert int(m.when.timestamp()) == unix(2026, 7, 3, 0, 0), (
+        "a bare date is placed at midnight in the author's zone"
+    )
+
+
+# dateparser puts "today" at the current wall time, which is in the past
+# by the lead-time rule. The day itself has not passed, so it is kept
+def test_today_is_a_date_still_to_come():
+    (m,) = extract_times("today", LONDON, NOW, dates_alone=True)
+    assert int(m.when.timestamp()) == unix(2026, 7, 1, 0, 0), (
+        "today is placed at this morning's midnight, not dropped"
+    )
+
+
+@pytest.mark.parametrize("text", ["I have 20 of them", "that cost 3.50", "ok"])
+def test_a_bare_number_is_not_a_date_even_when_asked(text):
+    assert extract_times(text, LONDON, NOW, dates_alone=True) == [], (
+        f"{text!r} names no day and must stay quiet"
+    )
+
+
+def test_seconds_are_read_and_kept():
+    (m,) = extract_times("21:00:30", LONDON, NOW)
+    assert int(m.when.timestamp()) == unix(2026, 7, 1, 21, 0, 30), (
+        "the seconds on a long time must survive placing it on a day"
+    )
+
+
+# 20/04 is the twentieth of April here, not the fourth of the twentieth
+def test_numeric_dates_read_day_first():
+    (m,) = extract_times("20/04 21:00", LONDON, NOW)
+    assert m.when.month == 4 and m.when.day == 20, f"20/04 read as {m.when:%d %B}"
 
 
 def test_simple_pm():
@@ -394,11 +471,18 @@ def test_a_bang_elsewhere_is_just_an_exclamation(text):
     assert marked_only(text) is None
 
 
+# the quote may or may not take "tonight" with it, that is dateparser's
+# call; the marker and the unmarked time must be out of it either way
 def test_only_the_marked_time_is_left_for_the_parser():
     text = marked_only("we were up until 3am, !8pm tonight")
     assert text == "we were up until    , 8pm tonight"
     (m,) = extract_times(text, LONDON, NOW)
-    assert m.phrase == "8pm", "the quote should not carry the marker"
+    assert m.phrase.startswith("8pm"), (
+        f"the quote should start at the time: {m.phrase!r}"
+    )
+    assert "3am" not in m.phrase, (
+        f"the unmarked time leaked into the quote: {m.phrase!r}"
+    )
     assert int(m.when.timestamp()) == unix(2026, 7, 1, 20, 0)
 
 
