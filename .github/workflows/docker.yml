@@ -6,14 +6,21 @@ on:
     tags: ["v*"]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    # a job block replaces the top-level one, so read is restated
     permissions:
       contents: read
       packages: write
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          # the commit date below only reads the log; nothing pushes
+          persist-credentials: false
 
       # The date of the commit being built, for the build string she shows
       # on her profile. A sha means nothing to a person reading it.
