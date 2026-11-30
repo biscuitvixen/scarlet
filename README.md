@@ -215,14 +215,20 @@ change is a slow way to work. For development, run the bot straight out
 of a venv:
 
 ```sh
-python3 -m venv .venv
-.venv/bin/pip install -e '.[dev]'
+uv sync                                # .venv from uv.lock, dev tools included
 
 set -a && . ./.env && set +a           # config comes from the environment
 export DB_PATH=./data/scarlet.db      # the default path lives inside the image
 export MUSIC_ENABLED=false
-.venv/bin/python -m scarlet
+uv run python -m scarlet
 ```
+
+The dependencies are locked in `uv.lock`, and every install - this
+one, CI and the image - comes from it, so a new release of a library
+cannot change what runs until the lock is moved. `uv lock --upgrade`
+moves it by hand; Dependabot proposes the same once a month. Edit
+`pyproject.toml` and run `uv lock` before committing, or CI refuses the
+stale lock.
 
 The `set -a` line is the part that catches people out. Under Docker,
 compose reads `.env` and injects it; run directly, nothing does, and the
@@ -241,7 +247,7 @@ the node is never created. Roles, timestamps and `/help` need nothing.
 Tests need nothing running at all:
 
 ```sh
-.venv/bin/python -m pytest
+uv run pytest
 ```
 
 ### What build am I running

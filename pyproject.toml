@@ -11,7 +11,8 @@ dependencies = [
     "dateparser>=1.2",
 ]
 
-[project.optional-dependencies]
+# installed by `uv sync` unless --no-dev is passed, which the image does
+[dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]
 
 [build-system]
