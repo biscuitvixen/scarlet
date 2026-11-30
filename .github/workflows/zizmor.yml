@@ -1,0 +1,27 @@
+name: zizmor
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+jobs:
+  zizmor:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # SARIF upload to code scanning
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # audits the workflows, including the pins against the advisory
+      # database, which needs the online mode the job token allows.
+      # The zizmor release is named so a new audit cannot turn main red
+      # on its own; Dependabot moves the action, this moves by hand
+      - uses: zizmorcore/zizmor-action@v0.9.2
+        with:
+          version: "1.33.1"
