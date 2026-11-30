@@ -11,15 +11,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      # uv installs the Python named in .python-version and the packages
+      # named in uv.lock, so the run sees the same set as the image and a
+      # checkout. The cache is keyed on the lock
+      - uses: astral-sh/setup-uv@v10.4.0
         with:
-          python-version: "3.11"
-          # cache pip downloads keyed on the dependency declarations so
-          # unchanged deps are restored instead of refetched every run
-          cache: pip
-          cache-dependency-path: pyproject.toml
+          enable-cache: true
 
-      # installs the runtime deps plus the dev extra (pytest)
-      - run: pip install .[dev]
+      # --locked refuses to run if pyproject.toml has moved on without a
+      # re-lock, rather than quietly resolving something else
+      - run: uv sync --locked
 
-      - run: pytest
+      - run: uv run pytest

@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: monthly
+    # a bad release is usually caught and pulled within days, so a
+    # version has to be a week old before it is proposed
+    cooldown:
+      default-days: 7
+    # one pull request a month carrying every bump, re-solved as a set
+    groups:
+      python:
+        patterns: ["*"]
