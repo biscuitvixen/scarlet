@@ -1,14 +1,23 @@
 FROM python:3.12-slim
 
+# uv installs the dependencies from the lockfile. The binary comes from
+# its own image, so nothing lands in the runtime beyond the project's set
+COPY --from=ghcr.io/astral-sh/uv:0.11.28 /uv /usr/local/bin/uv
+
 # ffmpeg and opus are for voice playback later, cheap to bake in now
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg libopus0 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY pyproject.toml ./
+# the dependencies go in a layer of their own, before the source: the
+# lock changes far less often than the code, so most builds reuse it
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --no-dev --no-install-project --no-cache
 COPY scarlet ./scarlet
-RUN pip install --no-cache-dir .
+RUN uv sync --locked --no-dev --no-editable --no-cache
+# the venv's python is the one every later command means
+ENV PATH="/app/.venv/bin:$PATH"
 
 # /app/data holds the sqlite db, mounted as a volume in compose
 RUN useradd --create-home scarlet \
