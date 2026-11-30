@@ -421,9 +421,11 @@ def test_a_marked_time_converts_without_a_mention():
     assert quote == '"at 8pm"', f"the quote should not carry the marker, got {quote!r}"
 
 
+# the listener reads the real clock, so the marked time names tomorrow
+# and is in the future at any hour
 def test_an_unmarked_time_beside_a_marked_one_is_left_alone():
     cog = make_cog(tz_name="Europe/London")
-    msg = make_message("we were up until 3am, !8pm tonight")
+    msg = make_message("we were up until 3am, !8pm tomorrow")
     run(cog.on_message(msg))
     assert reply_text(msg).count("<t:") == 2, "one phrase: absolute plus relative"
     assert "3am" not in reply_text(msg)

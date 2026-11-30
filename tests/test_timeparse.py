@@ -471,11 +471,18 @@ def test_a_bang_elsewhere_is_just_an_exclamation(text):
     assert marked_only(text) is None
 
 
+# the quote may or may not take "tonight" with it, that is dateparser's
+# call; the marker and the unmarked time must be out of it either way
 def test_only_the_marked_time_is_left_for_the_parser():
     text = marked_only("we were up until 3am, !8pm tonight")
     assert text == "we were up until    , 8pm tonight"
     (m,) = extract_times(text, LONDON, NOW)
-    assert m.phrase == "8pm", "the quote should not carry the marker"
+    assert m.phrase.startswith("8pm"), (
+        f"the quote should start at the time: {m.phrase!r}"
+    )
+    assert "3am" not in m.phrase, (
+        f"the unmarked time leaked into the quote: {m.phrase!r}"
+    )
     assert int(m.when.timestamp()) == unix(2026, 7, 1, 20, 0)
 
 
