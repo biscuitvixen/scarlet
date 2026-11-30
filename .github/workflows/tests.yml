@@ -5,11 +5,17 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   pytest:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
+        with:
+          # nothing here pushes, so the token does not stay in .git/config
+          persist-credentials: false
 
       # uv installs the Python named in .python-version and the packages
       # named in uv.lock, so the run sees the same set as the image and a

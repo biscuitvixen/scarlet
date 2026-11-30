@@ -1,8 +1,13 @@
-FROM python:3.12-slim
+# syntax=docker/dockerfile:1.29.0@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+# the tag says what each image is, the digest is what is pulled. Both
+# images are named in FROM lines because that is the only place
+# Dependabot looks for them
+FROM ghcr.io/astral-sh/uv:0.11.28@sha256:0f36cb9361a3346885ca3677e3767016687b5a170c1a6b88465ec14aefec90aa AS uv
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 # uv installs the dependencies from the lockfile. The binary comes from
 # its own image, so nothing lands in the runtime beyond the project's set
-COPY --from=ghcr.io/astral-sh/uv:0.11.28 /uv /usr/local/bin/uv
+COPY --from=uv /uv /usr/local/bin/uv
 
 # ffmpeg and opus are for voice playback later, cheap to bake in now
 RUN apt-get update \

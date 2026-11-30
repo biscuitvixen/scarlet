@@ -12,3 +12,26 @@ updates:
     groups:
       python:
         patterns: ["*"]
+
+  # a locked action never moves on its own
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # the digest-pinned images, and only those: the frontend pin on the
+  # syntax line is checked by hand
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    allow:
+      - dependency-name: "python"
+      - dependency-name: "ghcr.io/astral-sh/uv"
