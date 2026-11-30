@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.13'",
@@ -1386,7 +1386,7 @@ dev = [
 requires-dist = [
     { name = "aiosqlite", specifier = ">=0.20" },
     { name = "dateparser", specifier = ">=1.2" },
-    { name = "discord-py", extras = ["voice"], specifier = ">=2.4" },
+    { name = "discord-py", extras = ["voice"], specifier = ">=2.7.1" },
     { name = "pydantic-settings", specifier = ">=2.6" },
     { name = "wavelink", specifier = ">=3.4" },
 ]

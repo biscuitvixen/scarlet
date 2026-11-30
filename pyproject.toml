@@ -4,7 +4,7 @@ version = "0.3.0"
 description = "Extensible Discord utility bot (timestamp coordination, self-assignable roles, music)"
 requires-python = ">=3.11"
 dependencies = [
-    "discord.py[voice]>=2.4",
+    "discord.py[voice]>=2.7.1",
     "wavelink>=3.4",
     "pydantic-settings>=2.6",
     "aiosqlite>=0.20",
@@ -16,7 +16,7 @@ dependencies = [
 dev = ["pytest>=8", "ruff>=0.6"]
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
