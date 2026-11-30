@@ -10,7 +10,10 @@ services:
         required: false
     restart: unless-stopped
     volumes:
-      # sqlite db (user timezones etc) survives container recreates
+      # sqlite db (user timezones etc) survives container recreates.
+      # She runs as uid 65532; a volume written by an earlier image
+      # under uid 1000 needs re-owning once, with the bot stopped:
+      #   docker run --rm -v scarlet_bot-data:/d alpine chown -R 65532:65532 /d
       - bot-data:/app/data
     depends_on:
       - lavalink
