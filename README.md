@@ -181,6 +181,17 @@ Playback runs through the `lavalink` container using the [youtube-source](https:
   The same two lines with `lavalink-plugins` in place of `bot-data`
   save re-downloading the plugins.
 
+- **Data volume ownership**, for a deployment older than the fixed uid.
+  She runs as uid 65532. A `bot-data` volume written by an earlier
+  image, which ran as uid 1000, is read-only to her until it is
+  re-owned, once, with the bot stopped:
+
+  ```sh
+  docker compose stop bot
+  docker run --rm -v scarlet_bot-data:/d alpine chown -R 65532:65532 /d
+  docker compose up -d bot
+  ```
+
 - **YouTube OAuth**, which is the reliable cure for "sign in to confirm you're not a bot" errors. Start Lavalink with `YOUTUBE_OAUTH_REFRESH_TOKEN` blank in `.env` and watch its logs (`docker compose logs -f lavalink`): it prints a device-link URL and code. Authorise with a **burner** Google account (never your main one), then copy the refresh token it logs into `YOUTUBE_OAUTH_REFRESH_TOKEN` in `.env` and restart. The token is injected into `lavalink/application.yml` via the compose file, so it never lives in a tracked file.
 
 ### Sources

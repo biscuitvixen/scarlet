@@ -24,11 +24,16 @@ RUN uv sync --locked --no-dev --no-editable --no-cache
 # the venv's python is the one every later command means
 ENV PATH="/app/.venv/bin:$PATH"
 
-# /app/data holds the sqlite db, mounted as a volume in compose
-RUN useradd --create-home scarlet \
+# /app/data holds the sqlite db, mounted as a volume in compose. The
+# user has a fixed uid so the volume's ownership is stable across
+# rebuilds, and it is given as a number so anything checking for
+# non-root from outside can read it without the image's passwd file.
+# 65532 is the distroless nonroot convention, far from any host account
+RUN groupadd --gid 65532 scarlet \
+    && useradd --uid 65532 --gid 65532 --create-home scarlet \
     && mkdir /app/data \
-    && chown scarlet:scarlet /app/data
-USER scarlet
+    && chown 65532:65532 /app/data
+USER 65532:65532
 
 # The commit this image was built from, for the version she reports at
 # runtime. Declared here rather than higher up because a build arg
