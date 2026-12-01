@@ -17,27 +17,36 @@ def test_a_commit_is_trimmed_to_something_readable(sha, expected):
     assert short_sha(sha) == expected, f"{sha!r} trimmed wrongly"
 
 
-def test_the_commit_and_its_date_name_the_build():
-    assert describe("0.3.0", "8fa4a66abc", "2026-10-05") == "8fa4a66 (2026-10-05)"
+def test_the_version_commit_and_date_name_the_build():
+    assert (
+        describe("1.0.0", "8fa4a66abc", "2026-10-05") == "1.0.0 (8fa4a66, 2026-10-05)"
+    )
 
 
-def test_the_commit_stands_alone_without_a_date():
-    assert describe("0.3.0", "8fa4a66abc") == "8fa4a66", "no date, no brackets"
-    assert describe("0.3.0", "8fa4a66abc", "  ") == "8fa4a66", "blank is absent"
+def test_the_date_is_left_off_when_absent():
+    assert describe("1.0.0", "8fa4a66abc") == "1.0.0 (8fa4a66)", "no date, no comma"
+    assert describe("1.0.0", "8fa4a66abc", "  ") == "1.0.0 (8fa4a66)", "blank is absent"
 
 
-def test_the_version_is_the_fallback_for_a_checkout():
+def test_the_version_stands_alone_for_a_checkout():
     # running from a checkout, where nothing bakes the commit in
-    assert describe("0.3.0", "") == "0.3.0", "an absent commit falls back"
-    assert describe("0.3.0", None, "2026-10-05") == "0.3.0", "a date alone is noise"
+    assert describe("1.0.0", "") == "1.0.0", "an absent commit leaves the version"
+    assert describe("1.0.0", None, "2026-10-05") == "1.0.0", "a date alone is noise"
+
+
+# between releases setuptools-scm appends the commit as a local segment;
+# shown beside the full commit it would say the same thing twice
+def test_the_local_segment_is_dropped_from_a_development_version():
+    assert describe("1.0.1.dev4+g8fa4a66", "8fa4a66abc") == "1.0.1.dev4 (8fa4a66)"
+    assert describe("1.0.1.dev4+g8fa4a66.d20261201", None) == "1.0.1.dev4", (
+        "the segment goes even when no commit is named beside it"
+    )
 
 
 def test_the_profile_text_keeps_the_tagline_above_the_build():
-    text = about_text(
-        "I may not be real - but I am still fluffy!  ", "8fa4a66 (2026-10-05)"
-    )
+    text = about_text("I may not be real - but I am still fluffy!  ", "1.0.0 (8fa4a66)")
     assert text == (
-        "I may not be real - but I am still fluffy!\n\nRunning 8fa4a66 (2026-10-05)"
+        "I may not be real - but I am still fluffy!\n\nRunning 1.0.0 (8fa4a66)"
     )
 
 

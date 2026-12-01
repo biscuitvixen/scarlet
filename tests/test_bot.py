@@ -15,7 +15,10 @@ def make_bot(about="I may not be real - but I am still fluffy!", guild_id=None):
         git_date="2026-10-05",
         guild_id=guild_id,
     )
-    bot = Scarlet(settings)
+    # the installed version is whatever the checkout's tags say, so it is
+    # pinned here and the build string under test stays the same anywhere
+    with patch("scarlet.bot.package_version", return_value="1.0.0"):
+        bot = Scarlet(settings)
     bot.http = Mock()
     bot.http.bulk_upsert_global_commands = AsyncMock()
     bot.http.bulk_upsert_guild_commands = AsyncMock()
@@ -27,16 +30,20 @@ def make_bot(about="I may not be real - but I am still fluffy!", guild_id=None):
 
 def test_the_profile_is_rewritten_when_the_build_changed():
     bot, info = make_bot()
-    info.description = "I may not be real - but I am still fluffy!\n\nRunning 1234567"
+    info.description = (
+        "I may not be real - but I am still fluffy!\n\nRunning 0.9.0 (1234567)"
+    )
     asyncio.run(bot._update_about())
     info.edit.assert_awaited_once_with(
-        description="I may not be real - but I am still fluffy!\n\nRunning 8fa4a66"
+        description="I may not be real - but I am still fluffy!\n\nRunning 1.0.0 (8fa4a66)"
     )
 
 
 def test_the_profile_is_left_alone_when_it_already_says_so():
     bot, info = make_bot()
-    info.description = "I may not be real - but I am still fluffy!\n\nRunning 8fa4a66"
+    info.description = (
+        "I may not be real - but I am still fluffy!\n\nRunning 1.0.0 (8fa4a66)"
+    )
     asyncio.run(bot._update_about())
     info.edit.assert_not_awaited()
 

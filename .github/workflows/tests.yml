@@ -16,6 +16,9 @@ jobs:
         with:
           # nothing here pushes, so the token does not stay in .git/config
           persist-credentials: false
+          # the whole history, so setuptools-scm finds the tag the version
+          # comes from when the project is installed
+          fetch-depth: 0
 
       # uv installs the Python named in .python-version and the packages
       # named in uv.lock, so the run sees the same set as the image and a

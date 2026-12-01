@@ -21,11 +21,20 @@ jobs:
         with:
           # the commit date below only reads the log; nothing pushes
           persist-credentials: false
+          # the whole history, so the version can be read from the tags
+          fetch-depth: 0
 
       # The date of the commit being built, for the build string she shows
       # on her profile. A sha means nothing to a person reading it.
       - id: commit
         run: echo "date=$(git log -1 --format=%cs)" >> "$GITHUB_OUTPUT"
+
+      # The version setuptools-scm reads from the nearest tag, 1.0.0 on a
+      # release and 1.0.1.dev4+g<sha> on main between them. The build
+      # context has no git metadata, so it is worked out here and handed in
+      - uses: astral-sh/setup-uv@v10.4.0
+      - id: version
+        run: echo "version=$(uvx --from setuptools-scm python -m setuptools_scm)" >> "$GITHUB_OUTPUT"
 
       # arm64 build for the DGX Spark, amd64 for everything else.
       # QEMU lets this amd64 runner emulate arm64 so we can build both from one job.
@@ -48,11 +57,14 @@ jobs:
           images: ghcr.io/${{ github.repository }}
           tags: |
             type=ref,event=branch
-            type=semver,pattern={{version}}
             type=sha
-            # a moving 'latest' on the default branch, so deployments can pin
-            # to :latest instead of chasing the branch or sha tags
-            type=raw,value=latest,enable={{is_default_branch}}
+            # a release tag v1.2.3 publishes 1.2.3 and 1.2, so a deployment
+            # can pin a minor and take its patches
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            # 'latest' is the latest release, not the latest commit on main;
+            # a main build is reachable by its branch and sha tags
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
 
       - uses: docker/build-push-action@v7.4.0
         with:
@@ -63,6 +75,7 @@ jobs:
           # labels already carry it for anyone holding the image; this is for
           # anyone who only has the bot.
           build-args: |
+            VERSION=${{ steps.version.outputs.version }}
             GIT_SHA=${{ github.sha }}
             GIT_DATE=${{ steps.commit.outputs.date }}
           tags: ${{ steps.meta.outputs.tags }}
