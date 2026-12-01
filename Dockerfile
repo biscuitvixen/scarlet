@@ -19,6 +19,13 @@ WORKDIR /app
 # lock changes far less often than the code, so most builds reuse it
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project --no-cache
+# The build context carries no git metadata, so the version setuptools-scm
+# would read from the tag is handed in. CI passes the real one; a bare
+# local build is 0.0.0, which is at least honest about being unversioned.
+# Declared below the dependency layer because a build arg invalidates
+# every layer after it, and this one changes with every commit
+ARG VERSION=0.0.0
+ENV SETUPTOOLS_SCM_PRETEND_VERSION_FOR_SCARLET=$VERSION
 COPY scarlet ./scarlet
 RUN uv sync --locked --no-dev --no-editable --no-cache
 # the venv's python is the one every later command means
@@ -35,10 +42,8 @@ RUN groupadd --gid 65532 scarlet \
     && chown 65532:65532 /app/data
 USER 65532:65532
 
-# The commit this image was built from, for the version she reports at
-# runtime. Declared here rather than higher up because a build arg
-# invalidates every layer below it, and the sha changes on every commit
-# while the dependency install above it almost never does.
+# The commit this image was built from, shown beside the version she
+# reports at runtime. Declared this late for the same reason as VERSION
 ARG GIT_SHA=""
 ARG GIT_DATE=""
 ENV GIT_SHA=$GIT_SHA GIT_DATE=$GIT_DATE

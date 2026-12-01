@@ -1,6 +1,7 @@
 [project]
 name = "scarlet"
-version = "0.3.0"
+# the version is read from the git tag by setuptools-scm, see below
+dynamic = ["version"]
 description = "Extensible Discord utility bot (timestamp coordination, self-assignable roles, music)"
 requires-python = ">=3.11"
 dependencies = [
@@ -16,8 +17,14 @@ dependencies = [
 dev = ["pytest>=8", "ruff>=0.6"]
 
 [build-system]
-requires = ["setuptools>=84.2.1"]
+requires = ["setuptools>=84.2.1", "setuptools-scm>=8"]
 build-backend = "setuptools.build_meta"
+
+# The nearest v* tag is the version: 1.0.0 on the tag itself, and
+# 1.0.1.dev4+g<sha> four commits past it. A build without git metadata,
+# the image being the one that matters, is told the version through
+# SETUPTOOLS_SCM_PRETEND_VERSION_FOR_SCARLET instead
+[tool.setuptools_scm]
 
 [tool.setuptools.packages.find]
 include = ["scarlet*"]
