@@ -264,19 +264,22 @@ uv run pytest
 ### What build am I running
 
 She says so on her profile: the About Me is the tagline from
-`BOT_ABOUT` with "Running `<commit>`" underneath, rewritten once at
-login when it has changed. Edit the tagline in `.env`, not on Discord,
-or the next login puts it back. `/version` answers with the commit and
-its date, privately, for people with Manage Server, and that is the
-line she writes to the startup log.
+`BOT_ABOUT` with "Running `<version> (<commit>)`" underneath, rewritten
+once at login when it has changed. Edit the tagline in `.env`, not on
+Discord, or the next login puts it back. `/version` answers with the
+same plus the commit's date, privately, for people with Manage Server,
+and that is the line she writes to the startup log.
 
-There is no release number on show. The one in `pyproject.toml` is a
-compatibility claim that a bot changing every week never earns a bump
-for, so the build is named by its commit and the commit's date, which
-need no decision from anyone. Both are baked into the image at build
-time from `GIT_SHA` and `GIT_DATE`, which CI fills in from the commit
-being built. The published images also carry the commit in their OCI
-labels, so `docker inspect` answers the same question without Discord:
+The version is the nearest git tag, read by setuptools-scm when the
+package is built: `1.0.0` on a release, `1.0.1.dev4` four commits past
+it. The commit is still shown because every main build between two
+releases carries the same version, and the commit is the thing worth
+knowing when something misbehaves. The image build has no git metadata,
+so CI works the version out from the tags and passes it in with the
+commit and its date, as `VERSION`, `GIT_SHA` and `GIT_DATE`. A bare
+`docker build` with none of them reports `0.0.0`. The published images
+also carry the commit in their OCI labels, so `docker inspect` answers
+the same question without Discord:
 
 ```sh
 docker inspect --format \
@@ -284,14 +287,30 @@ docker inspect --format \
   ghcr.io/<owner>/scarlet:latest
 ```
 
-Running from a checkout nothing sets them, and she falls back to the
-package version so the line is never blank. Pass them yourself if you
-want the commit named:
+Running from a checkout the version is real and the commit is absent.
+Pass it yourself if you want it named:
 
 ```sh
 export GIT_SHA=$(git rev-parse HEAD) GIT_DATE=$(git log -1 --format=%cs)
 ```
 
+### Releasing
+
+A release is a tag. Nothing else is edited, since the version is read
+from the tag wherever the package is built:
+
+```sh
+git tag -a v1.0.0 -m "v1.0.0"
+git push origin v1.0.0
+```
+
+The tag push builds the image and publishes it as `1.0.0`, `1.0`, and
+`latest`. Pushes to `main` publish `main` and a `sha-` tag only, so a
+deployment on `latest` moves at releases and one on `1.0` takes the
+patches of that minor. Below 1.0 a breaking change bumped the minor;
+from 1.0 the usual rules apply: breaking is a major, new behaviour a
+minor, a fix a patch.
+
 ## CI
 
-Pushes to `main` (and `v*` tags) build a multi-arch image and publish it to GHCR as `ghcr.io/<owner>/<repo>`. Pull requests build without publishing.
+Pushes to `main` and `v*` tags build a multi-arch image and publish it to GHCR as `ghcr.io/<owner>/<repo>`; see [Releasing](#releasing) for which tags each gets. Pull requests build without publishing.
