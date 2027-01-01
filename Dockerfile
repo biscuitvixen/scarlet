@@ -3,7 +3,7 @@
 # images are named in FROM lines because that is the only place
 # Dependabot looks for them
 FROM ghcr.io/astral-sh/uv:0.11.28@sha256:0f36cb9361a3346885ca3677e3767016687b5a170c1a6b88465ec14aefec90aa AS uv
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
 
 # uv installs the dependencies from the lockfile. The binary comes from
 # its own image, so nothing lands in the runtime beyond the project's set
